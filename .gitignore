@@ -1,0 +1,73 @@
+# ==============================================================================
+# Rust / Cargo
+# Note: Cargo.lock is intentionally tracked (not ignored) because presidio-gw is
+# a binary application/workspace and needs reproducible dependency builds.
+# ==============================================================================
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
+
+# ==============================================================================
+# Python / uv (Presidio Analyzer Sidecar)
+# ==============================================================================
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+*.whl
+
+# ==============================================================================
+# Sensitive Data & Runtime Artifacts (CRITICAL: this repository is Public)
+# ==============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+vault/
+*.vault
+*.db
+*.sqlite
+*.sqlite3
+logs/
+*.log
+*.sock
+samples/private/
+corpus/private/
+fixtures/real/
+
+# ==============================================================================
+# TypeScript / Node (Optional omp extension)
+# ==============================================================================
+node_modules/
+**/node_modules/
+*.tsbuildinfo
+
+# ==============================================================================
+# OS / Editor / Coverage
+# ==============================================================================
+.DS_Store
+._*
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+.coverage
+coverage/
+lcov.info
