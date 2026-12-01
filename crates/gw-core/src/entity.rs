@@ -25,6 +25,7 @@ pub enum EntityKind {
     Location,
     Organization,
     CreditCard,
+    MacAddress,
 }
 
 impl EntityKind {
@@ -50,6 +51,7 @@ impl EntityKind {
             Self::Location => "LOCATION",
             Self::Organization => "ORG",
             Self::CreditCard => "CREDIT_CARD",
+            Self::MacAddress => "MAC",
         }
     }
 }

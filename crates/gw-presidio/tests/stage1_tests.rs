@@ -115,3 +115,18 @@ fn composite_detector_and_allow_list_work() {
     assert_eq!(reg[0].kind, EntityKind::Imsi);
     assert_eq!(reg[1].kind, EntityKind::IpV4);
 }
+
+#[test]
+fn detects_mac_address_and_excludes_zero_broadcast_and_ipv6() {
+    let detector = Stage1Detector::new(DetectorConfig::default());
+    let text = "eth0=AA:BB:CC:DD:EE:01 wlan0=12-34-56-78-9a-bc zero=00:00:00:00:00:00 bcast=FF:FF:FF:FF:FF:FF v6=2001:0db8:85a3:0000:0000:8a2e:0370:7334";
+    let spans = detector.detect(text);
+
+    let macs: Vec<&str> = spans
+        .iter()
+        .filter(|s| s.kind == EntityKind::MacAddress)
+        .map(|s| &text[s.start..s.end])
+        .collect();
+    assert_eq!(macs, vec!["AA:BB:CC:DD:EE:01", "12-34-56-78-9a-bc"]);
+    assert!(spans.iter().any(|s| s.kind == EntityKind::IpV6));
+}

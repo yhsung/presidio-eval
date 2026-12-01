@@ -72,3 +72,16 @@ def test_allow_list_and_threshold_filter():
         "Sarah Connor" == "Contact Sarah Connor at alice@example.org"[s["start"] : s["end"]]
         for s in spans
     )
+
+
+def test_mac_address_recognizer_and_negative_controls():
+    app = create_app(SidecarSettings(threshold=0.5))
+    client = TestClient(app)
+    text = "mac1=AA:BB:CC:DD:EE:01 mac2=12-34-56-78-9a-bc zero=00:00:00:00:00:00 bcast=FF:FF:FF:FF:FF:FF"
+    resp = client.post(
+        "/analyze",
+        json={"text": text, "entities": ["MAC_ADDRESS"], "score_threshold": 0.5},
+    )
+    assert resp.status_code == 200
+    found = [text[s["start"] : s["end"]] for s in resp.json()["spans"]]
+    assert found == ["AA:BB:CC:DD:EE:01", "12-34-56-78-9a-bc"]

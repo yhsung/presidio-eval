@@ -26,7 +26,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `001` | [001-presidio-cli-agents-integration.md](reports/001-presidio-cli-agents-integration.md) | —（已直接升格納入本主 `PLAN.md` 藍圖） | **狀態 1**：調研與決策參考 | 確立「本機常駐 Reversible Surrogate Vault + 分層接入」架構；確認 `agy` 無公開自訂 REST `base_url` 且 `PostToolUse` 固定回 `{}`。 | Phase 0 |
 | `002` | [002-rust-vs-hybrid-presidio-benchmark.md](reports/002-rust-vs-hybrid-presidio-benchmark.md) | —（已直接納入主 `PLAN.md` Phase 3 交付） | **狀態 1**：調研與評測基準（Gate 3 已簽核） | `rust-only` F1 `0.9195`（`code`/`modem_log` Precision `1.000`、`0` 誤殺、P95 `0.105 ms`）vs `hybrid-default` F1 `0.8571`（`code` 誤殺 `75%`）vs `hybrid-tuned` F1 `0.9375`（P95 `5.307 ms`、Sidecar `764.0M`）。 | Phase 3 |
-| `003` | *(預計：`003-rust-gateway-ai-maintainability-review.md`)* | *(待 Phase 5 開立)* | 規劃中 | 彙整 Rust × AI Coding Agent 開發便利性、可維護性與效能指標，給出 Go / No-Go 結論。 | Phase 5 |
+| `003` | [003-rust-gateway-ai-maintainability-review.md](reports/003-rust-gateway-ai-maintainability-review.md) | 主計畫 [`PLAN.md`（Phase 5）](#phase-5rust--ai-coding-agent-評估總結go--no-go已完成-gate-5-已簽核) | 已完成 ✅（Gate 5 已簽核） | **GO（雙軌混合）**：程式碼/Log 預設純 Rust（P/R 100%、偵測 P95 `0.105 ms`、Hook `6.43 ms`、`5024K`），英文純文字選配 `hybrid-tuned`（F1 `0.9375`）；Trial A `+87`（Rust 一次過，Python 撞 `__subclasses__`）與 Trial B Gemini 適配器 `+621`（實作 0 輪 borrow-checker 修正）實證完成。 | Phase 5 |
 
 ---
 
@@ -124,9 +124,12 @@ flowchart LR
   - **`agy` Hook + MCP 契約測試**：`hook_mcp_tests.rs` 3/3 通過——`PreInvocation` 偵測到明文秘密立即回 `terminationBehavior: "terminate"`；`PreToolUse` 阻斷 `.env`、`--protect-path` 與 `curl` 外傳並引導改用 MCP；`presidio_safe_read` → `presidio_safe_grep`（以 `__PII_IMSI_1__` 查回真實行）→ `presidio_safe_edit` 寫入 `10.24.8.15:8443` 且零代號殘留。
   - **`omp 19.3.0` Extension API 實機驗證**：以 `-e <abs_path>/presidio-guard.ts` 搭配本機 Mock OpenAI 端點實機跑通（4 次 Vault API 請求、`masked_spans=8`、`rehydrated_tool_calls=2`、`demo.cfg` 正確改寫且 Turn 2 送往模型封包零外洩）。結構比較：Extension 僅攔截 `tool_result`/`tool_call`（無法遮罩使用者手貼 `user` prompt，且 `details.displayContent` 保留本地 UI 原文），故日常優先採 **Proxy 模式**、無自訂 provider 場景可輔以 **Extension**。
 
-### Phase 5：Rust × AI Coding Agent 評估總結（Go / No-Go，進行中）
-- **工作項目**：彙整 Phase 1～4 累積的開發與維護度量數據，完成結構重構試煉（例如新增一種協議適配器或新的偵測欄位），評估 AI Coding Agent 在 Rust 專案中的修改成本。
-- **Gate 5（通過標準）**：產出 `reports/003-rust-gateway-ai-maintainability-review.md`，給出明確架構定案（全 Rust、Rust+Sidecar 混合、或降級改用其他棧）。
+### Phase 5：Rust × AI Coding Agent 評估總結（Go / No-Go，已完成 ✅，Gate 5 已簽核）
+- **工作項目**：
+  - [x] **Trial A（新增偵測實體 `EntityKind::MacAddress`）**：跨 Rust 5 檔（`+52` 行）與 Python Sidecar 2 檔（`+35` 行），Rust 首次即編譯並通過全數測試（`cargo check 1.09s` / `clippy 1.13s` / `test 7.21s`）；Python 發現並修正 Presidio `PatternRecognizer.__subclasses__()` 與 `default_recognizers.yaml` 既有 `MacAddressRecognizer` 撞名問題（改名為 `CustomMacAddressRecognizer`，`pytest 3 passed / 2.30s`）。
+  - [x] **Trial B（新增 Google Gemini `generateContent` / `streamGenerateContent` 適配器）**：新增 `crates/gw-proxy/src/gemini.rs`（`402` 行）並接線 `lib.rs` / `gw-cli` / `config.example.toml` / `e2e_proxy.rs`（共 5 檔 `+621` 行）；實作碼首次 `cargo check`（`0.692s`）與 `clippy`（`0.918s`）即通過，僅調整 E2E 測試兩處斷言與 `cargo fmt`。
+  - [x] **產出最終定案報告與同步鏡像**：產出 [`reports/003-rust-gateway-ai-maintainability-review.md`](reports/003-rust-gateway-ai-maintainability-review.md) 並同步複製至 Obsidian wiki `assets/presidio-eval/`，確立 **GO（雙軌混合：預設純 Rust 核心 ＋ 選配 `hybrid-tuned` Python Sidecar）** 定案。
+- **Gate 5（通過標準）**：產出 `reports/003-rust-gateway-ai-maintainability-review.md`，給出明確架構定案（全 Rust、Rust+Sidecar 混合、或降級改用其他棧）並完成全區回歸驗證。
 
 ---
 
@@ -136,13 +139,13 @@ flowchart LR
 
 | 評估維度 | 量測指標 | 紀錄方式 | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 總評 |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **AI 一次寫對率** | First-pass `cargo check` 通過率 | 通過次數 / 任務次數 | 0/1（`Zeroizing: !Hash`） | 1/3（`gw-presidio` 一次過；`gw-proxy`/`gw-cli` 各 1 處修正） | 1/1（4 crate 跨模組非同步重構一次通過） | 2/2（實作碼一次過；測試檔閉包借用修正 1 輪） | — |
-| **所有權與非同步阻力** | Borrow-checker / `async` lifetime 修正輪數 | 平均每項變更需額外修正幾輪 | 0 輪 | 0 輪（`mpsc` + `unfold` 解耦生命週期） | 0 輪（`Pin<Box<Future>>` + 顯式堆疊遍歷） | 實作 0 輪；測試閉包 `E0499` 1 輪 | — |
-| **生態系 API 準確率** | Crate API 幻覺次數（如 `hyper`/`axum`/SSE crate 版本差異） | 發生次數與佔總除錯時間比 | 1 次（`zeroize v1.9.2` `Zeroizing<String>` 未實作 `Hash`） | 2 次（`axum 0.8` `MethodRouter<S>` 狀態型別、Clippy 1.99 `is_multiple_of`） | Rust `0` 次（1 筆 Clippy `needless_bool_assign`）；Python Presidio `2` 次（`build_regex_explanation` 6 參數與 `tldextract` 拒收 `.example`） | Rust `0` 次；`omp` ExtensionAPI `0` 次（僅相對 `-e` 路徑受 `--cwd` 影響） | — |
-| **回饋迴圈速度** | 增量 `cargo check` / `cargo test` / `cargo clippy` 耗時 | 秒數（實測計時） | check `0.20s` / test `0.99s` / clippy `0.29s` | check `0.50s` / test `0.48s` / clippy `0.22s` | check `0.30s` / clippy `0.40s` / test（重編後）`6.13s` | check `0.11s` / clippy `0.21s` / test `1.04s` | — |
-| **型別安全紅利** | 編譯期實際攔截到的資安或邊界 Bug（如明文外洩、狀態遺漏） | 具體案例數與說明 | `SecretText` 禁止 `Display`/`Serialize` 隔離邊界 | `Value::as_str` 型別不符於編譯期攔截；Clippy `-D warnings` 擋下無效賦值 | Rust `is_char_boundary` + `byte_start/end` 強檢避免 UTF-8 中英混合切片 panic | `hook`/`mcp` 分離純同步入口，編譯期保證不誤引入 Tokio runtime | — |
-| **可維護性結構** | 新增一條規則或適配器需跨幾個檔案／平均新增行數 | `wc -l` / `git diff --stat` | `gw-core`: 8 src (907 行) + 1 test (274 行) | `gw-presidio`: 573+111 行；`gw-proxy`: 1,998+550 行；`gw-cli`: 172 行 | Rust 13 檔 `+573/-91` + `hybrid_tests.rs` 100 行；Python Sidecar `508` 行（含測試） | Rust 5 檔 `+248/-18` + `hook.rs`/`mcp.rs`/`tests`（`978` 行）+ `omp` TS (`126` 行) | — |
-| **執行期開銷** | Proxy P95 額外延遲、Hook 冷啟動時間、常駐 RSS | 實機 benchmark 數值 | —（純函式庫） | P95 額外延遲 `0.324 ms`（100 req debug）；`check` 冷啟動 p50 `6.32 ms`（首次簽章檢查 `309.74 ms`）；Release `8.5 MB`、`Physical footprint 5024K` / RSS `8752 KB` | `rust-only` P95 `0.105 ms` vs `hybrid-tuned` P95 `5.307 ms`；Sidecar `Physical footprint 764.0M` / RSS `808,768 KB` | `presidio-gw hook` 冷啟動 **`p50=6.43 ms` / `p95=6.57 ms`**（首次 AMFI `132.53 ms`） | — |
+| **AI 一次寫對率** | First-pass `cargo check` 通過率 | 通過次數 / 任務次數 | 0/1（`Zeroizing: !Hash`） | 1/3（`gw-presidio` 一次過；`gw-proxy`/`gw-cli` 各 1 處修正） | 1/1（4 crate 跨模組非同步重構一次通過） | 2/2（實作碼一次過；測試檔閉包借用修正 1 輪） | **Trial A `1/1`＋Trial B 實作 `1/1`（全程 `6/9`，Phase 3–5 實作 `5/5`）** |
+| **所有權與非同步阻力** | Borrow-checker / `async` lifetime 修正輪數 | 平均每項變更需額外修正幾輪 | 0 輪 | 0 輪（`mpsc` + `unfold` 解耦生命週期） | 0 輪（`Pin<Box<Future>>` + 顯式堆疊遍歷） | 實作 0 輪；測試閉包 `E0499` 1 輪 | **Trial A/B `0` 輪（全程實作 `0` 輪）** |
+| **生態系 API 準確率** | Crate API 幻覺次數（如 `hyper`/`axum`/SSE crate 版本差異） | 發生次數與佔總除錯時間比 | 1 次（`zeroize v1.9.2` `Zeroizing<String>` 未實作 `Hash`） | 2 次（`axum 0.8` `MethodRouter<S>` 狀態型別、Clippy 1.99 `is_multiple_of`） | Rust `0` 次（1 筆 Clippy `needless_bool_assign`）；Python Presidio `2` 次（`build_regex_explanation` 6 參數與 `tldextract` 拒收 `.example`） | Rust `0` 次；`omp` ExtensionAPI `0` 次（僅相對 `-e` 路徑受 `--cwd` 影響） | **Rust `0` 次（Phase 3–5 `0` 次）；Python `1` 次（`__subclasses__()` 撞名）** |
+| **回饋迴圈速度** | 增量 `cargo check` / `cargo test` / `cargo clippy` 耗時 | 秒數（實測計時） | check `0.20s` / test `0.99s` / clippy `0.29s` | check `0.50s` / test `0.48s` / clippy `0.22s` | check `0.30s` / clippy `0.40s` / test（重編後）`6.13s` | check `0.11s` / clippy `0.21s` / test `1.04s` | **Trial A `1.09s`/`1.13s`/`7.21s`；Trial B 增量 `0.103s`/`0.363s`/`2.060s`** |
+| **型別安全紅利** | 編譯期實際攔截到的資安或邊界 Bug（如明文外洩、狀態遺漏） | 具體案例數與說明 | `SecretText` 禁止 `Display`/`Serialize` 隔離邊界 | `Value::as_str` 型別不符於編譯期攔截；Clippy `-D warnings` 擋下無效賦值 | Rust `is_char_boundary` + `byte_start/end` 強檢避免 UTF-8 中英混合切片 panic | `hook`/`mcp` 分離純同步入口，編譯期保證不誤引入 Tokio runtime | **`EntityKind` 窮舉強制更新預設/測試；Gemini `?key=` query 隔離不入日誌** |
+| **可維護性結構** | 新增一條規則或適配器需跨幾個檔案／平均新增行數 | `wc -l` / `git diff --stat` | `gw-core`: 8 src (907 行) + 1 test (274 行) | `gw-presidio`: 573+111 行；`gw-proxy`: 1,998+550 行；`gw-cli`: 172 行 | Rust 13 檔 `+573/-91` + `hybrid_tests.rs` 100 行；Python Sidecar `508` 行（含測試） | Rust 5 檔 `+248/-18` + `hook.rs`/`mcp.rs`/`tests`（`978` 行）+ `omp` TS (`126` 行) | **Trial A `7` 檔 `+87` 行；Trial B `5` 檔 `+621` 行（實作 `417` + E2E `204`）** |
+| **執行期開銷** | Proxy P95 額外延遲、Hook 冷啟動時間、常駐 RSS | 實機 benchmark 數值 | —（純函式庫） | P95 額外延遲 `0.324 ms`（100 req debug）；`check` 冷啟動 p50 `6.32 ms`（首次簽章檢查 `309.74 ms`）；Release `8.5 MB`、`Physical footprint 5024K` / RSS `8752 KB` | `rust-only` P95 `0.105 ms` vs `hybrid-tuned` P95 `5.307 ms`；Sidecar `Physical footprint 764.0M` / RSS `808,768 KB` | `presidio-gw hook` 冷啟動 **`p50=6.43 ms` / `p95=6.57 ms`**（首次 AMFI `132.53 ms`） | **定案預設純 Rust（偵測 P95 `0.105 ms`、Hook `6.43 ms`、`5024K`）；Sidecar 選配** |
 
 ---
 
@@ -154,6 +157,6 @@ flowchart LR
 3. **OAuth 認證與 Proxy 不相容風險**：`claude` 與 `codex` 若使用訂閱制 OAuth，自訂 `base_url` 可能遇到額外憑證或 header 校驗失敗。緩解：列為 Phase 2 第一優先實測項，若受阻即早調整為 Hook / MCP 補位。
 4. **Presidio NER 對程式碼誤殺率高**：spaCy 預設英文模型易把符號名稱誤判為 `PERSON`。緩解：Phase 3 以「規則優先 + 受控 NER 實體清單 + `allow_list`」進行量化對比。
 
-### 需要你確認的事項（Gate 4 簽核與進 Phase 5 前）
-1. **Git 提交與推送（Phase 4）**：檢閱 `hook.rs`、`mcp.rs`、`extensions/omp/presidio-guard.ts`、`examples/agy-*.example.json` 與擴充測試後，是否 commit 並推送至 Public `origin/main`？
-2. **啟動 Phase 5（最終評估總結 Go / No-Go）**：是否進入 Phase 5，執行結構重構試煉（例如新增一個偵測欄位或協議適配器）並產出 `reports/003-rust-gateway-ai-maintainability-review.md`？
+### 專案結案狀態（Gate 1～5 全數簽核 ✅）
+- **定案結論**：**GO（雙軌混合：預設純 Rust 核心 ＋ 選配 `hybrid-tuned` Python Sidecar）**。程式碼／Modem Log 熱路徑採純 Rust（P/R 100%、偵測 P95 `0.105 ms`、Hook `p50=6.43 ms`、Release `8.5 MB`、`5024K`）；英文純文字高敏工單可選配調優後 Python Sidecar（F1 `0.9375`）。
+- **交付閉環**：Phase 0～5 全數 Gate 已簽核通過，所有報告與評測數據均已寫入 `reports/001`～`003` 並匯總至本 `PLAN.md`（僅使用合成測試資料）。

@@ -79,6 +79,17 @@ class ImeiRecognizer(CapturePatternRecognizer):
         return is_valid_luhn(pattern_text)
 
 
+class CustomMacAddressRecognizer(CapturePatternRecognizer):
+    def validate_result(self, pattern_text: str) -> Optional[bool]:
+        lower = pattern_text.lower()
+        return lower not in {
+            "00:00:00:00:00:00",
+            "ff:ff:ff:ff:ff:ff",
+            "00-00-00-00-00-00",
+            "ff-ff-ff-ff-ff-ff",
+        }
+
+
 def build_custom_recognizers(custom_terms: list[str]) -> list[EntityRecognizer]:
     recognizers: list[EntityRecognizer] = [
         ImeiRecognizer(
@@ -182,6 +193,17 @@ def build_custom_recognizers(custom_terms: list[str]) -> list[EntityRecognizer]:
                     name="db_uri_password",
                     regex=r"[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^\s/@]{3,})@[^\s/]+",
                     score=0.93,
+                )
+            ],
+        ),
+        CustomMacAddressRecognizer(
+            supported_entity="MAC_ADDRESS",
+            name="mac_address_custom_recognizer",
+            patterns=[
+                Pattern(
+                    name="mac_ieee802",
+                    regex=r"(?<![0-9A-Fa-f:-])((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:-])",
+                    score=0.91,
                 )
             ],
         ),

@@ -37,6 +37,7 @@ impl Default for DetectorConfig {
                 EntityKind::Location,
                 EntityKind::Organization,
                 EntityKind::CreditCard,
+                EntityKind::MacAddress,
             ],
             min_score: 0.7,
             allow_list: vec![

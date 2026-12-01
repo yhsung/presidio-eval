@@ -30,6 +30,7 @@ pub struct Stage1Detector {
     msisdn_re: Regex,
     cell_id_re: Regex,
     tac_re: Regex,
+    mac_re: Regex,
 }
 
 impl Stage1Detector {
@@ -110,6 +111,10 @@ impl Stage1Detector {
             .expect("valid regex"),
             tac_re: Regex::new(
                 r"(?i)(?:^|[^a-z0-9])(?:[a-z0-9_]*_)?tac\b\s*[:=#]?\s*((?:0x[0-9a-fA-F]{4,8})|[0-9]{4,8})\b",
+            )
+            .expect("valid regex"),
+            mac_re: Regex::new(
+                r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}",
             )
             .expect("valid regex"),
         }
@@ -376,6 +381,21 @@ impl Detector for Stage1Detector {
             }
         }
 
+        // 10b. IEEE 802 MAC Address
+        for m in self.mac_re.find_iter(text) {
+            let slice = m.as_str();
+            if is_zero_or_broadcast_mac(slice) || has_mac_adjacent(text, m.start(), m.end()) {
+                continue;
+            }
+            push_span(
+                m.start(),
+                m.end(),
+                EntityKind::MacAddress,
+                0.91,
+                DetectionSource::Stage1Rule,
+            );
+        }
+
         // 11. Custom dictionary terms
         if let Some(ac) = &self.custom_ac {
             for m in ac.find_iter(text) {
@@ -445,6 +465,19 @@ fn has_version_or_ip_adjacent(text: &str, start: usize, end: usize) -> bool {
 fn has_hex_or_colon_adjacent(text: &str, start: usize, end: usize) -> bool {
     let is_v6 = |c: char| c.is_ascii_hexdigit() || c == ':';
     prev_char(text, start).is_some_and(is_v6) || next_char(text, end).is_some_and(is_v6)
+}
+
+fn has_mac_adjacent(text: &str, start: usize, end: usize) -> bool {
+    let is_mac = |c: char| c.is_ascii_hexdigit() || matches!(c, ':' | '-');
+    prev_char(text, start).is_some_and(is_mac) || next_char(text, end).is_some_and(is_mac)
+}
+
+fn is_zero_or_broadcast_mac(mac: &str) -> bool {
+    let lower = mac.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "00:00:00:00:00:00" | "ff:ff:ff:ff:ff:ff" | "00-00-00-00-00-00" | "ff-ff-ff-ff-ff-ff"
+    )
 }
 
 fn has_digit_adjacent(text: &str, start: usize, end: usize) -> bool {

@@ -55,6 +55,8 @@ enum Commands {
         #[arg(long)]
         openai_upstream: Option<String>,
         #[arg(long)]
+        gemini_upstream: Option<String>,
+        #[arg(long)]
         config: Option<PathBuf>,
         #[arg(long, value_enum)]
         surrogate_style: Option<CliSurrogateStyle>,
@@ -183,6 +185,7 @@ async fn run_async_command(command: Commands) -> Result<(), Box<dyn std::error::
             bind,
             anthropic_upstream,
             openai_upstream,
+            gemini_upstream,
             config,
             surrogate_style,
             exfil_guard,
@@ -204,6 +207,9 @@ async fn run_async_command(command: Commands) -> Result<(), Box<dyn std::error::
             }
             if let Some(ou) = openai_upstream {
                 proxy_cfg.openai_upstream = ou;
+            }
+            if let Some(gu) = gemini_upstream {
+                proxy_cfg.gemini_upstream = gu;
             }
             if let Some(style) = surrogate_style {
                 proxy_cfg.surrogate_style = style.into();

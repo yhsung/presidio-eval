@@ -3,6 +3,7 @@
 bind_addr = "127.0.0.1:8787"
 anthropic_upstream = "https://api.anthropic.com"
 openai_upstream = "https://api.openai.com/v1"
+gemini_upstream = "https://generativelanguage.googleapis.com"
 surrogate_style = "token" # or "format-preserving"
 exfil_guard = true
 

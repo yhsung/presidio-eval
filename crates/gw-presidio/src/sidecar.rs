@@ -171,6 +171,7 @@ pub fn map_presidio_entity(entity_type: &str) -> Option<EntityKind> {
         "PRIVATE_KEY" => Some(EntityKind::PrivateKey),
         "DB_PASSWORD" => Some(EntityKind::DbPassword),
         "CUSTOM_TERM" => Some(EntityKind::CustomTerm),
+        "MAC_ADDRESS" => Some(EntityKind::MacAddress),
         _ => None,
     }
 }

@@ -1,4 +1,5 @@
 pub mod anthropic;
+pub mod gemini;
 pub mod openai;
 pub mod proxy_http;
 pub mod session;
@@ -25,6 +26,7 @@ pub struct ProxyConfig {
     pub bind_addr: String,
     pub anthropic_upstream: String,
     pub openai_upstream: String,
+    pub gemini_upstream: String,
     pub surrogate_style: SurrogateStyle,
     pub exfil_guard: bool,
     pub detector: DetectorConfig,
@@ -36,6 +38,7 @@ impl Default for ProxyConfig {
             bind_addr: "127.0.0.1:8787".to_owned(),
             anthropic_upstream: "https://api.anthropic.com".to_owned(),
             openai_upstream: "https://api.openai.com/v1".to_owned(),
+            gemini_upstream: "https://generativelanguage.googleapis.com".to_owned(),
             surrogate_style: SurrogateStyle::Token,
             exfil_guard: true,
             detector: DetectorConfig::default(),
@@ -92,6 +95,11 @@ pub fn build_router(state: ProxyState) -> Router {
             post(openai::handle_chat_completions),
         )
         .route("/openai/{*rest}", any(openai::handle_fallback))
+        .route(
+            "/gemini/v1beta/models/{*rest}",
+            post(gemini::handle_models_post),
+        )
+        .route("/gemini/{*rest}", any(gemini::handle_fallback))
         .with_state(state)
 }
 
