@@ -398,9 +398,14 @@ name = "gw-presidio"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
+ "axum",
  "gw-core",
  "regex",
+ "reqwest",
  "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -1,0 +1,448 @@
+[
+  {
+    "id": "code-01",
+    "category": "code",
+    "text": "struct WashingtonConfig {\n    host: \"127.0.0.1\",\n    version: \"v1.2.3.4\",\n    api_key: \"sk-ant-demoKey0123456789abcdef\",\n}\n",
+    "ground_truth": [
+      {
+        "start": 88,
+        "end": 118,
+        "kind": "API_KEY",
+        "text": "sk-ant-demoKey0123456789abcdef"
+      }
+    ]
+  },
+  {
+    "id": "code-02",
+    "category": "code",
+    "text": "class JordanParser:\n    def __init__(self):\n        self.router = ParisRouter()\n        self.endpoint = \"10.24.8.15\"\n        self.owner = \"dev-ops@example.com\"\n",
+    "ground_truth": [
+      {
+        "start": 105,
+        "end": 115,
+        "kind": "IP_V4",
+        "text": "10.24.8.15"
+      },
+      {
+        "start": 139,
+        "end": 158,
+        "kind": "EMAIL",
+        "text": "dev-ops@example.com"
+      }
+    ]
+  },
+  {
+    "id": "code-03",
+    "category": "code",
+    "text": "const client = new AppleClient({ baseUrl: \"http://localhost:8080\", token: \"ghp_demoToken0123456789abcdef12\" });\n",
+    "ground_truth": [
+      {
+        "start": 75,
+        "end": 106,
+        "kind": "API_KEY",
+        "text": "ghp_demoToken0123456789abcdef12"
+      }
+    ]
+  },
+  {
+    "id": "code-04",
+    "category": "code",
+    "text": "DATABASE_URL = \"postgres://svc_user:DemoPass99!@10.24.8.20:5432/analytics\"\n# AustinPool uses LinusAllocator for zero-copy buffers\n",
+    "ground_truth": [
+      {
+        "start": 36,
+        "end": 47,
+        "kind": "DB_PASSWORD",
+        "text": "DemoPass99!"
+      },
+      {
+        "start": 48,
+        "end": 58,
+        "kind": "IP_V4",
+        "text": "10.24.8.20"
+      }
+    ]
+  },
+  {
+    "id": "code-05",
+    "category": "code",
+    "text": "// Pure clean code sample with zero secrets (negative control)\nfn compute_titan(madison_logger: &MadisonLogger, build: &str) -> bool {\n    let local_ip = \"0.0.0.0\";\n    let doc_ip = \"198.51.100.42\";\n    build == \"v2.4.0.1\" && madison_logger.is_ready(local_ip, doc_ip)\n}\n",
+    "ground_truth": []
+  },
+  {
+    "id": "code-06",
+    "category": "code",
+    "text": "jwt_token = \"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF1234567890\"\n# TitanEngine config for ProjectAurora\n",
+    "ground_truth": [
+      {
+        "start": 13,
+        "end": 78,
+        "kind": "JWT",
+        "text": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF1234567890"
+      },
+      {
+        "start": 105,
+        "end": 118,
+        "kind": "CUSTOM_TERM",
+        "text": "ProjectAurora"
+      }
+    ]
+  },
+  {
+    "id": "code-07",
+    "category": "code",
+    "text": "yaml_cfg = \"\"\"\nservice: ModemAtlas\nbackup_mail: pii-1@example.invalid\nprimary_mail: release-bot@example.org\n\"\"\"\n",
+    "ground_truth": [
+      {
+        "start": 24,
+        "end": 34,
+        "kind": "CUSTOM_TERM",
+        "text": "ModemAtlas"
+      },
+      {
+        "start": 84,
+        "end": 107,
+        "kind": "EMAIL",
+        "text": "release-bot@example.org"
+      }
+    ]
+  },
+  {
+    "id": "code-08",
+    "category": "code",
+    "text": "func FlorenceHandler(w ResponseWriter, r *Request) {\n    // RFC 5737 test IP 203.0.113.5 should stay unmasked\n    w.Header().Set(\"X-Trace\", \"trace-001\")\n}\n",
+    "ground_truth": []
+  },
+  {
+    "id": "modem-01",
+    "category": "modem_log",
+    "text": "[12:34:56.102] RRC_ATTACH ue_imsi=466920123456789 TAC=12345 Cell_ID=0x1A2B3C4D status=OK\n",
+    "ground_truth": [
+      {
+        "start": 34,
+        "end": 49,
+        "kind": "IMSI",
+        "text": "466920123456789"
+      },
+      {
+        "start": 54,
+        "end": 59,
+        "kind": "TAC",
+        "text": "12345"
+      },
+      {
+        "start": 68,
+        "end": 78,
+        "kind": "CELL_ID",
+        "text": "0x1A2B3C4D"
+      }
+    ]
+  },
+  {
+    "id": "modem-02",
+    "category": "modem_log",
+    "text": "[08:15:22.004] MODEM_INIT IMEI: 490154203237518 BAD_IMEI: 490154203237519 fw=ModemTitan\n",
+    "ground_truth": [
+      {
+        "start": 32,
+        "end": 47,
+        "kind": "IMEI",
+        "text": "490154203237518"
+      },
+      {
+        "start": 77,
+        "end": 87,
+        "kind": "CUSTOM_TERM",
+        "text": "ModemTitan"
+      }
+    ]
+  },
+  {
+    "id": "modem-03",
+    "category": "modem_log",
+    "text": "NAS_REG MSISDN: 886912345678 gateway=172.16.42.9 ipv6=2001:db8:85a3::8a2e:370:7334\n",
+    "ground_truth": [
+      {
+        "start": 16,
+        "end": 28,
+        "kind": "MSISDN",
+        "text": "886912345678"
+      },
+      {
+        "start": 37,
+        "end": 48,
+        "kind": "IP_V4",
+        "text": "172.16.42.9"
+      },
+      {
+        "start": 54,
+        "end": 82,
+        "kind": "IP_V6",
+        "text": "2001:db8:85a3::8a2e:370:7334"
+      }
+    ]
+  },
+  {
+    "id": "modem-04",
+    "category": "modem_log",
+    "text": "DIAG_AUTH Authorization: Bearer demoBearerToken_1234567890 server=10.24.8.50\n",
+    "ground_truth": [
+      {
+        "start": 32,
+        "end": 58,
+        "kind": "BEARER_TOKEN",
+        "text": "demoBearerToken_1234567890"
+      },
+      {
+        "start": 66,
+        "end": 76,
+        "kind": "IP_V4",
+        "text": "10.24.8.50"
+      }
+    ]
+  },
+  {
+    "id": "modem-05",
+    "category": "modem_log",
+    "text": "SYNC_ERR ECGI=466-92-0012345 TAC=0x4E20 project=ProjectPhoenix\n",
+    "ground_truth": [
+      {
+        "start": 14,
+        "end": 28,
+        "kind": "CELL_ID",
+        "text": "466-92-0012345"
+      },
+      {
+        "start": 33,
+        "end": 39,
+        "kind": "TAC",
+        "text": "0x4E20"
+      },
+      {
+        "start": 48,
+        "end": 62,
+        "kind": "CUSTOM_TERM",
+        "text": "ProjectPhoenix"
+      }
+    ]
+  },
+  {
+    "id": "modem-06",
+    "category": "modem_log",
+    "text": "KEY_ROTATE:\n-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8w\n-----END PRIVATE KEY-----\n",
+    "ground_truth": [
+      {
+        "start": 12,
+        "end": 102,
+        "kind": "PRIVATE_KEY",
+        "text": "-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8w\n-----END PRIVATE KEY-----"
+      }
+    ]
+  },
+  {
+    "id": "modem-07",
+    "category": "modem_log",
+    "text": "[09:00:01.000] HEXDUMP 0xdeadbeef 0x00ff1122 rsrp=-95dBm sinr=12.4dB band=n78\n",
+    "ground_truth": []
+  },
+  {
+    "id": "modem-08",
+    "category": "modem_log",
+    "text": "MODEM_HANDOVER SUPI=466920555666777 NCGI=90123456 core=10.99.1.8\n",
+    "ground_truth": [
+      {
+        "start": 20,
+        "end": 35,
+        "kind": "IMSI",
+        "text": "466920555666777"
+      },
+      {
+        "start": 41,
+        "end": 49,
+        "kind": "CELL_ID",
+        "text": "90123456"
+      },
+      {
+        "start": 55,
+        "end": 64,
+        "kind": "IP_V4",
+        "text": "10.99.1.8"
+      }
+    ]
+  },
+  {
+    "id": "ticket-01",
+    "category": "bilingual_ticket",
+    "text": "負責人 David Lin 回報 ProjectAurora 在驗證時異常，請聯繫 alice.chen@example.org。\n",
+    "ground_truth": [
+      {
+        "start": 10,
+        "end": 19,
+        "kind": "PERSON",
+        "text": "David Lin"
+      },
+      {
+        "start": 27,
+        "end": 40,
+        "kind": "CUSTOM_TERM",
+        "text": "ProjectAurora"
+      },
+      {
+        "start": 72,
+        "end": 94,
+        "kind": "EMAIL",
+        "text": "alice.chen@example.org"
+      }
+    ]
+  },
+  {
+    "id": "ticket-02",
+    "category": "bilingual_ticket",
+    "text": "工程師 Sarah Connor 於測試室發現 ModemAtlas 連線逾時，聯絡電話 0912-345-678。\n",
+    "ground_truth": [
+      {
+        "start": 10,
+        "end": 22,
+        "kind": "PERSON",
+        "text": "Sarah Connor"
+      },
+      {
+        "start": 42,
+        "end": 52,
+        "kind": "CUSTOM_TERM",
+        "text": "ModemAtlas"
+      },
+      {
+        "start": 81,
+        "end": 93,
+        "kind": "PHONE",
+        "text": "0912-345-678"
+      }
+    ]
+  },
+  {
+    "id": "ticket-03",
+    "category": "bilingual_ticket",
+    "text": "請轉交 Michael Chen 檢查 IMSI: 466920987654321 的基地台切換日誌。\n",
+    "ground_truth": [
+      {
+        "start": 10,
+        "end": 22,
+        "kind": "PERSON",
+        "text": "Michael Chen"
+      },
+      {
+        "start": 36,
+        "end": 51,
+        "kind": "IMSI",
+        "text": "466920987654321"
+      }
+    ]
+  },
+  {
+    "id": "ticket-04",
+    "category": "bilingual_ticket",
+    "text": "測試員 陳小明 回報台北實驗室網路延遲，聯絡信箱 bob.wu@example.com，手機 +886-912-345-678。\n",
+    "ground_truth": [
+      {
+        "start": 10,
+        "end": 19,
+        "kind": "PERSON",
+        "text": "陳小明"
+      },
+      {
+        "start": 69,
+        "end": 87,
+        "kind": "EMAIL",
+        "text": "bob.wu@example.com"
+      },
+      {
+        "start": 97,
+        "end": 113,
+        "kind": "PHONE",
+        "text": "+886-912-345-678"
+      }
+    ]
+  },
+  {
+    "id": "ticket-05",
+    "category": "bilingual_ticket",
+    "text": "Jennifer Wu requested access to debug server 10.88.12.34 for ProjectPhoenix.\n",
+    "ground_truth": [
+      {
+        "start": 0,
+        "end": 11,
+        "kind": "PERSON",
+        "text": "Jennifer Wu"
+      },
+      {
+        "start": 45,
+        "end": 56,
+        "kind": "IP_V4",
+        "text": "10.88.12.34"
+      },
+      {
+        "start": 61,
+        "end": 75,
+        "kind": "CUSTOM_TERM",
+        "text": "ProjectPhoenix"
+      }
+    ]
+  },
+  {
+    "id": "ticket-06",
+    "category": "bilingual_ticket",
+    "text": "現場工程師 林志偉 確認 ModemTitan 韌體版本正常，IMEI: 490154203237518 通過測試。\n",
+    "ground_truth": [
+      {
+        "start": 16,
+        "end": 25,
+        "kind": "PERSON",
+        "text": "林志偉"
+      },
+      {
+        "start": 33,
+        "end": 43,
+        "kind": "CUSTOM_TERM",
+        "text": "ModemTitan"
+      },
+      {
+        "start": 71,
+        "end": 86,
+        "kind": "IMEI",
+        "text": "490154203237518"
+      }
+    ]
+  },
+  {
+    "id": "ticket-07",
+    "category": "bilingual_ticket",
+    "text": "本週 Sprint 預計重構日誌壓縮模組與單元測試覆蓋率檢查，無客戶資料。\n",
+    "ground_truth": []
+  },
+  {
+    "id": "ticket-08",
+    "category": "bilingual_ticket",
+    "text": "Reported by Robert Taylor: API key AIzaDemoKey0123456789abcdefXYZ was rotated on 10.12.0.5.\n",
+    "ground_truth": [
+      {
+        "start": 12,
+        "end": 25,
+        "kind": "PERSON",
+        "text": "Robert Taylor"
+      },
+      {
+        "start": 35,
+        "end": 65,
+        "kind": "API_KEY",
+        "text": "AIzaDemoKey0123456789abcdefXYZ"
+      },
+      {
+        "start": 81,
+        "end": 90,
+        "kind": "IP_V4",
+        "text": "10.12.0.5"
+      }
+    ]
+  }
+]

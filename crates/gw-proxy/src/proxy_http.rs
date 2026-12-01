@@ -6,10 +6,9 @@ use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use gw_core::{
-    mask_json_value, rehydrate_tool_arguments, unmask_json_value, CoreError, ExfilPolicy,
-    ExfilVerdict, VaultStore,
+    rehydrate_tool_arguments, unmask_json_value, CoreError, ExfilPolicy, ExfilVerdict, VaultStore,
 };
-use gw_presidio::Detector;
+use gw_presidio::AsyncDetector;
 use serde_json::{json, Value};
 
 use crate::session::ProxyStats;
@@ -21,7 +20,7 @@ pub struct ProxyState {
     pub client: reqwest::Client,
     pub config: ProxyConfig,
     pub vault_store: Arc<VaultStore>,
-    pub detector: Arc<dyn Detector>,
+    pub detector: Arc<dyn AsyncDetector>,
     pub exfil_policy: ExfilPolicy,
     pub stats: Arc<ProxyStats>,
 }
@@ -98,7 +97,7 @@ pub fn json_error_response(status: StatusCode, message: &str) -> Response {
     (status, axum::Json(body)).into_response()
 }
 
-pub fn mask_text_in_session(
+pub async fn mask_text_in_session(
     state: &ProxyState,
     session_id: &str,
     text: &str,
@@ -106,7 +105,7 @@ pub fn mask_text_in_session(
     if text.is_empty() {
         return Ok(String::new());
     }
-    let spans = state.detector.detect(text);
+    let spans = state.detector.detect_async(text).await;
     if spans.is_empty() {
         return Ok(text.to_owned());
     }
@@ -118,12 +117,31 @@ pub fn mask_text_in_session(
     vault.mask_text(text, &spans)
 }
 
-pub fn mask_json_leaves_in_session(
+pub async fn mask_json_leaves_in_session(
     state: &ProxyState,
     session_id: &str,
     value: &mut Value,
 ) -> Result<(), CoreError> {
-    mask_json_value(value, &mut |s| mask_text_in_session(state, session_id, s))
+    let mut stack = vec![value];
+    while let Some(node) = stack.pop() {
+        match node {
+            Value::String(s) => {
+                *s = mask_text_in_session(state, session_id, s).await?;
+            }
+            Value::Array(items) => {
+                for item in items.iter_mut().rev() {
+                    stack.push(item);
+                }
+            }
+            Value::Object(map) => {
+                for val in map.values_mut() {
+                    stack.push(val);
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+    Ok(())
 }
 
 pub fn unmask_text_in_session(state: &ProxyState, session_id: &str, text: &str) -> String {

@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Response;
 use bytes::Bytes;
 use futures_util::StreamExt;
-use gw_core::{mask_json_value, CoreError, HoldbackBuffer};
+use gw_core::{CoreError, HoldbackBuffer};
 use serde_json::{json, Value};
 
 use crate::proxy_http::{
@@ -96,8 +96,8 @@ async fn handle_openai_endpoint(
     };
 
     let mask_res = match wire {
-        OpenAiWire::Responses => mask_responses_request(&state, &session_id, &mut payload),
-        OpenAiWire::ChatCompletions => mask_chat_request(&state, &session_id, &mut payload),
+        OpenAiWire::Responses => mask_responses_request(&state, &session_id, &mut payload).await,
+        OpenAiWire::ChatCompletions => mask_chat_request(&state, &session_id, &mut payload).await,
     };
     if let Err(err) = mask_res {
         return json_error_response(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string());
@@ -207,28 +207,26 @@ async fn handle_openai_endpoint(
         .unwrap_or_else(|_| json_error_response(StatusCode::INTERNAL_SERVER_ERROR, "build error"))
 }
 
-fn mask_json_string_or_value(
+async fn mask_json_string_or_value(
     state: &ProxyState,
     session_id: &str,
     raw: &str,
 ) -> Result<String, CoreError> {
     if let Ok(mut parsed) = serde_json::from_str::<Value>(raw) {
-        mask_json_value(&mut parsed, &mut |s| {
-            mask_text_in_session(state, session_id, s)
-        })?;
+        mask_json_leaves_in_session(state, session_id, &mut parsed).await?;
         Ok(parsed.to_string())
     } else {
-        mask_text_in_session(state, session_id, raw)
+        mask_text_in_session(state, session_id, raw).await
     }
 }
 
-fn mask_responses_request(
+async fn mask_responses_request(
     state: &ProxyState,
     session_id: &str,
     payload: &mut Value,
 ) -> Result<(), CoreError> {
     if let Some(instr) = payload.get("instructions").and_then(Value::as_str) {
-        let masked = mask_text_in_session(state, session_id, instr)?;
+        let masked = mask_text_in_session(state, session_id, instr).await?;
         payload["instructions"] = Value::String(masked);
     }
 
@@ -238,7 +236,7 @@ fn mask_responses_request(
 
     match input {
         Value::String(s) => {
-            *s = mask_text_in_session(state, session_id, s)?;
+            *s = mask_text_in_session(state, session_id, s).await?;
         }
         Value::Array(items) => {
             for item in items {
@@ -246,18 +244,18 @@ fn mask_responses_request(
                 match item_type {
                     "function_call" => {
                         if let Some(args) = item.get("arguments").and_then(Value::as_str) {
-                            let masked = mask_json_string_or_value(state, session_id, args)?;
+                            let masked = mask_json_string_or_value(state, session_id, args).await?;
                             item["arguments"] = Value::String(masked);
                         }
                     }
                     "function_call_output" => {
                         if let Some(output) = item.get_mut("output") {
-                            mask_json_leaves_in_session(state, session_id, output)?;
+                            mask_json_leaves_in_session(state, session_id, output).await?;
                         }
                     }
                     _ => {
                         if let Some(content) = item.get_mut("content") {
-                            mask_openai_content(state, session_id, content)?;
+                            mask_openai_content(state, session_id, content).await?;
                         }
                     }
                 }
@@ -269,7 +267,7 @@ fn mask_responses_request(
     Ok(())
 }
 
-fn mask_chat_request(
+async fn mask_chat_request(
     state: &ProxyState,
     session_id: &str,
     payload: &mut Value,
@@ -277,12 +275,12 @@ fn mask_chat_request(
     if let Some(messages) = payload.get_mut("messages").and_then(Value::as_array_mut) {
         for msg in messages {
             if let Some(content) = msg.get_mut("content") {
-                mask_openai_content(state, session_id, content)?;
+                mask_openai_content(state, session_id, content).await?;
             }
             if let Some(tool_calls) = msg.get_mut("tool_calls").and_then(Value::as_array_mut) {
                 for tc in tool_calls {
                     if let Some(args) = tc.pointer("/function/arguments").and_then(Value::as_str) {
-                        let masked = mask_json_string_or_value(state, session_id, args)?;
+                        let masked = mask_json_string_or_value(state, session_id, args).await?;
                         tc["function"]["arguments"] = Value::String(masked);
                     }
                 }
@@ -292,19 +290,19 @@ fn mask_chat_request(
     Ok(())
 }
 
-fn mask_openai_content(
+async fn mask_openai_content(
     state: &ProxyState,
     session_id: &str,
     content: &mut Value,
 ) -> Result<(), CoreError> {
     match content {
         Value::String(s) => {
-            *s = mask_text_in_session(state, session_id, s)?;
+            *s = mask_text_in_session(state, session_id, s).await?;
         }
         Value::Array(parts) => {
             for part in parts {
                 if let Some(text) = part.get("text").and_then(Value::as_str) {
-                    let masked = mask_text_in_session(state, session_id, text)?;
+                    let masked = mask_text_in_session(state, session_id, text).await?;
                     part["text"] = Value::String(masked);
                 }
             }

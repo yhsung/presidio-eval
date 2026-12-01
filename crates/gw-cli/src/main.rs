@@ -2,11 +2,13 @@
 
 use std::io::{self, Read};
 use std::path::PathBuf;
+use std::time::Instant;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use gw_core::{SessionVault, SurrogateStyle};
-use gw_presidio::{Detector, Stage1Detector};
+use gw_core::{DetectionSource, EntityKind, SessionVault, SurrogateStyle};
+use gw_presidio::{AsyncDetector, HybridDetector};
 use gw_proxy::{serve, ProxyConfig};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tracing_subscriber::EnvFilter;
 
@@ -52,8 +54,12 @@ enum Commands {
         surrogate_style: Option<CliSurrogateStyle>,
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         exfil_guard: bool,
+        #[arg(long)]
+        hybrid: bool,
+        #[arg(long)]
+        sidecar_url: Option<String>,
     },
-    /// Run Stage-1 detection and reversible masking on a file or stdin.
+    /// Run Stage-1 (or Hybrid) detection and reversible masking on a file or stdin.
     Check {
         #[arg(long)]
         file: Option<PathBuf>,
@@ -62,12 +68,69 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = CliSurrogateStyle::Token)]
         surrogate_style: CliSurrogateStyle,
         #[arg(long)]
+        hybrid: bool,
+        #[arg(long)]
+        sidecar_url: Option<String>,
+        #[arg(long)]
         json: bool,
+    },
+    /// Run detection benchmark on a synthetic corpus JSON file.
+    Bench {
+        #[arg(long)]
+        corpus: PathBuf,
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        hybrid: bool,
+        #[arg(long)]
+        sidecar_url: Option<String>,
+        #[arg(long)]
+        sidecar_entities: Option<String>,
+        #[arg(long)]
+        sidecar_threshold: Option<f32>,
+        #[arg(long)]
+        min_score: Option<f32>,
+        #[arg(long)]
+        allow: Option<String>,
+        #[arg(long)]
+        output: Option<PathBuf>,
     },
     /// Local CLI hook handler (reserved for Phase 4).
     Hook,
     /// Stdio MCP server with bidirectional masking (reserved for Phase 4).
     Mcp,
+}
+
+#[derive(Debug, Deserialize)]
+struct CorpusSample {
+    id: String,
+    category: String,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
+struct BenchSpanOut {
+    start: usize,
+    end: usize,
+    kind: EntityKind,
+    score: f32,
+    source: DetectionSource,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
+struct BenchSampleOut {
+    id: String,
+    category: String,
+    latency_ms: f64,
+    spans: Vec<BenchSpanOut>,
+}
+
+#[derive(Debug, Serialize)]
+struct BenchReportOut {
+    mode: String,
+    sample_count: usize,
+    samples: Vec<BenchSampleOut>,
 }
 
 #[tokio::main]
@@ -82,6 +145,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config,
             surrogate_style,
             exfil_guard,
+            hybrid,
+            sidecar_url,
         } => {
             tracing_subscriber::fmt()
                 .with_env_filter(
@@ -103,19 +168,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 proxy_cfg.surrogate_style = style.into();
             }
             proxy_cfg.exfil_guard = exfil_guard;
+            if hybrid {
+                proxy_cfg.detector.sidecar.enabled = true;
+            }
+            if let Some(url) = sidecar_url {
+                proxy_cfg.detector.sidecar.enabled = true;
+                proxy_cfg.detector.sidecar.endpoint = url;
+            }
 
             let bind_addr = proxy_cfg.bind_addr.clone();
             let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
-            tracing::info!(bind = %bind_addr, "presidio-gw listening");
+            tracing::info!(
+                bind = %bind_addr,
+                sidecar_enabled = proxy_cfg.detector.sidecar.enabled,
+                "presidio-gw listening"
+            );
             serve(listener, proxy_cfg).await?;
         }
         Commands::Check {
             file,
             config,
             surrogate_style,
+            hybrid,
+            sidecar_url,
             json: as_json,
         } => {
-            let proxy_cfg = load_config(config.as_deref())?;
+            let mut proxy_cfg = load_config(config.as_deref())?;
+            if hybrid {
+                proxy_cfg.detector.sidecar.enabled = true;
+            }
+            if let Some(url) = sidecar_url {
+                proxy_cfg.detector.sidecar.enabled = true;
+                proxy_cfg.detector.sidecar.endpoint = url;
+            }
+
             let input = match file {
                 Some(path) => std::fs::read_to_string(path)?,
                 None => {
@@ -125,8 +211,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
 
-            let detector = Stage1Detector::new(proxy_cfg.detector);
-            let spans = detector.detect(&input);
+            let detector = HybridDetector::from_config(proxy_cfg.detector);
+            let spans = detector.detect_async(&input).await;
             let mut vault = SessionVault::new("cli-check", surrogate_style.into());
             let masked = vault.mask_text(&input, &spans)?;
 
@@ -142,11 +228,104 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Detected spans: {}", spans.len());
                 for span in &spans {
                     println!(
-                        "  - {:?} ({}..{}, score={:.2})",
-                        span.kind, span.start, span.end, span.score
+                        "  - {:?} [{:?}] ({}..{}, score={:.2})",
+                        span.kind, span.source, span.start, span.end, span.score
                     );
                 }
                 println!("--- Masked ---\n{masked}");
+            }
+        }
+        Commands::Bench {
+            corpus,
+            config,
+            hybrid,
+            sidecar_url,
+            sidecar_entities,
+            sidecar_threshold,
+            min_score,
+            allow,
+            output,
+        } => {
+            let mut proxy_cfg = load_config(config.as_deref())?;
+            proxy_cfg.detector.sidecar.enabled = hybrid;
+            if let Some(url) = sidecar_url {
+                proxy_cfg.detector.sidecar.endpoint = url;
+            }
+            if let Some(entities_csv) = sidecar_entities {
+                let list: Vec<String> = entities_csv
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                proxy_cfg.detector.sidecar.entities = Some(list);
+            }
+            if let Some(th) = sidecar_threshold {
+                proxy_cfg.detector.sidecar.score_threshold = Some(th);
+            }
+            if let Some(ms) = min_score {
+                proxy_cfg.detector.min_score = ms;
+            }
+            if let Some(allow_csv) = allow {
+                for item in allow_csv
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    proxy_cfg.detector.allow_list.push(item.to_owned());
+                }
+            }
+
+            let raw_corpus = std::fs::read_to_string(&corpus)?;
+            let samples: Vec<CorpusSample> = serde_json::from_str(&raw_corpus)?;
+            let mode = if proxy_cfg.detector.sidecar.enabled {
+                "hybrid"
+            } else {
+                "rust-only"
+            }
+            .to_owned();
+
+            let detector = HybridDetector::from_config(proxy_cfg.detector);
+
+            // Warmup once when hybrid is enabled so connection pool / analyzer are warm
+            if hybrid {
+                let _ = detector.detect_async("warmup check 10.0.0.1").await;
+            }
+
+            let mut results = Vec::with_capacity(samples.len());
+            for sample in samples {
+                let t0 = Instant::now();
+                let spans = detector.detect_async(&sample.text).await;
+                let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                let span_outs = spans
+                    .into_iter()
+                    .map(|sp| BenchSpanOut {
+                        start: sp.start,
+                        end: sp.end,
+                        kind: sp.kind,
+                        score: sp.score,
+                        source: sp.source,
+                        text: sample.text[sp.start..sp.end].to_owned(),
+                    })
+                    .collect();
+                results.push(BenchSampleOut {
+                    id: sample.id,
+                    category: sample.category,
+                    latency_ms: elapsed_ms,
+                    spans: span_outs,
+                });
+            }
+
+            let report = BenchReportOut {
+                mode,
+                sample_count: results.len(),
+                samples: results,
+            };
+            let encoded = serde_json::to_string_pretty(&report)?;
+            if let Some(out_path) = output {
+                std::fs::write(out_path, encoded)?;
+            } else {
+                println!("{encoded}");
             }
         }
         Commands::Hook => {

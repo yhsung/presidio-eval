@@ -1,0 +1,36 @@
+# Presidio Sidecar configuration (aligned with presidio-cli config syntax)
+language: en
+spacy_model: en_core_web_lg
+threshold: 0.70
+
+entities:
+  - PERSON
+  - CREDIT_CARD
+  - EMAIL_ADDRESS
+  - PHONE_NUMBER
+  - IP_ADDRESS
+  - IMSI
+  - IMEI
+  - MSISDN
+  - CELL_ID
+  - TAC
+  - API_KEY
+  - JWT
+  - PRIVATE_KEY
+  - DB_PASSWORD
+  - CUSTOM_TERM
+
+allow:
+  - "127.0.0.1"
+  - "0.0.0.0"
+  - "::1"
+  - "localhost"
+  - "example.com"
+  - "example.org"
+  - "example.invalid"
+
+custom_terms:
+  - "ProjectAurora"
+  - "ProjectPhoenix"
+  - "ModemAtlas"
+  - "ModemTitan"

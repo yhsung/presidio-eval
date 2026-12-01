@@ -21,6 +21,10 @@ pub enum EntityKind {
     CellId,
     Tac,
     CustomTerm,
+    Person,
+    Location,
+    Organization,
+    CreditCard,
 }
 
 impl EntityKind {
@@ -42,6 +46,10 @@ impl EntityKind {
             Self::CellId => "CELL_ID",
             Self::Tac => "TAC",
             Self::CustomTerm => "CUSTOM",
+            Self::Person => "PERSON",
+            Self::Location => "LOCATION",
+            Self::Organization => "ORG",
+            Self::CreditCard => "CREDIT_CARD",
         }
     }
 }

@@ -108,4 +108,10 @@ fn composite_detector_and_allow_list_work() {
         &"allow 10.0.0.1 block 10.0.0.2"[spans[0].start..spans[0].end],
         "10.0.0.2"
     );
+
+    // Regression: prefixed telecom field `ue_imsi=` and sentence-final IPv4 `10.12.0.5.`
+    let reg = composite.detect("ue_imsi=466920123456789 rotated on 10.12.0.5.");
+    assert_eq!(reg.len(), 2);
+    assert_eq!(reg[0].kind, EntityKind::Imsi);
+    assert_eq!(reg[1].kind, EntityKind::IpV4);
 }

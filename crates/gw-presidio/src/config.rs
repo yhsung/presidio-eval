@@ -33,6 +33,10 @@ impl Default for DetectorConfig {
                 EntityKind::CellId,
                 EntityKind::Tac,
                 EntityKind::CustomTerm,
+                EntityKind::Person,
+                EntityKind::Location,
+                EntityKind::Organization,
+                EntityKind::CreditCard,
             ],
             min_score: 0.7,
             allow_list: vec![

@@ -92,18 +92,24 @@ impl Stage1Detector {
                 r"(?:\+[1-9]\d{1,2}[-.\s]?\d{2,4}[-.\s]?\d{3,4}[-.\s]?\d{3,4}|09\d{2}[-\s]?\d{3}[-\s]?\d{3}|\(\d{3}\)[-\s]?\d{3}[-\s]?\d{4})",
             )
             .expect("valid regex"),
-            imei_re: Regex::new(r"(?i)\b(?:imei|imeisv)\b\s*[:=#]?\s*([0-9]{15})\b")
-                .expect("valid regex"),
-            imsi_re: Regex::new(r"(?i)\b(?:imsi|supi)\b\s*[:=#]?\s*([0-9]{14,15})\b")
-                .expect("valid regex"),
-            msisdn_re: Regex::new(r"(?i)\bmsisdn\b\s*[:=#]?\s*(\+?[0-9]{10,15})\b")
-                .expect("valid regex"),
+            imei_re: Regex::new(
+                r"(?i)(?:^|[^a-z0-9])(?:[a-z0-9_]*_)?(?:imei|imeisv)\b\s*[:=#]?\s*([0-9]{15})\b",
+            )
+            .expect("valid regex"),
+            imsi_re: Regex::new(
+                r"(?i)(?:^|[^a-z0-9])(?:[a-z0-9_]*_)?(?:imsi|supi)\b\s*[:=#]?\s*([0-9]{14,15})\b",
+            )
+            .expect("valid regex"),
+            msisdn_re: Regex::new(
+                r"(?i)(?:^|[^a-z0-9])(?:[a-z0-9_]*_)?msisdn\b\s*[:=#]?\s*(\+?[0-9]{10,15})\b",
+            )
+            .expect("valid regex"),
             cell_id_re: Regex::new(
-                r"(?i)\b(?:cell[_-]?id|cellid|ecgi|ncgi|eci|nci)\b\s*[:=#]?\s*((?:0x[0-9a-fA-F]{4,12})|[0-9]{5,12}|[0-9]{3}-[0-9]{2,3}-[0-9a-fA-F]{4,10})\b",
+                r"(?i)(?:^|[^a-z0-9])(?:[a-z0-9_]*_)?(?:cell[_-]?id|cellid|ecgi|ncgi|eci|nci)\b\s*[:=#]?\s*((?:0x[0-9a-fA-F]{4,12})|[0-9]{5,12}|[0-9]{3}-[0-9]{2,3}-[0-9a-fA-F]{4,10})\b",
             )
             .expect("valid regex"),
             tac_re: Regex::new(
-                r"(?i)\btac\b\s*[:=#]?\s*((?:0x[0-9a-fA-F]{4,8})|[0-9]{4,8})\b",
+                r"(?i)(?:^|[^a-z0-9])(?:[a-z0-9_]*_)?tac\b\s*[:=#]?\s*((?:0x[0-9a-fA-F]{4,8})|[0-9]{4,8})\b",
             )
             .expect("valid regex"),
         }
@@ -422,8 +428,16 @@ fn has_version_or_ip_adjacent(text: &str, start: usize, end: usize) -> bool {
             }
         }
     }
-    if next_char(text, end).is_some_and(|c| c.is_ascii_digit() || c == '.') {
-        return true;
+    if let Some(n) = next_char(text, end) {
+        if n.is_ascii_digit() {
+            return true;
+        }
+        if n == '.' {
+            let after_dot = text[end + 1..].chars().next();
+            if after_dot.is_some_and(|c| c.is_ascii_alphanumeric()) {
+                return true;
+            }
+        }
     }
     false
 }
@@ -443,7 +457,7 @@ fn has_word_adjacent(text: &str, start: usize, end: usize) -> bool {
     prev_char(text, start).is_some_and(is_word) || next_char(text, end).is_some_and(is_word)
 }
 
-fn is_test_or_loopback_ipv4(ip: &str) -> bool {
+pub fn is_test_or_loopback_ipv4(ip: &str) -> bool {
     ip == "127.0.0.1"
         || ip == "0.0.0.0"
         || ip.starts_with("198.51.100.")

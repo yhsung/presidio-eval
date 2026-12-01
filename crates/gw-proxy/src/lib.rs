@@ -10,7 +10,7 @@ use axum::extract::{Path, State};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use gw_core::{ExfilPolicy, SurrogateStyle, VaultStore};
-use gw_presidio::{Detector, DetectorConfig, Stage1Detector};
+use gw_presidio::{AsyncDetector, DetectorConfig, HybridDetector};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -50,7 +50,8 @@ pub fn build_state(config: ProxyConfig) -> ProxyState {
         .no_deflate()
         .build()
         .expect("reqwest client build failed");
-    let detector: Arc<dyn Detector> = Arc::new(Stage1Detector::new(config.detector.clone()));
+    let detector: Arc<dyn AsyncDetector> =
+        Arc::new(HybridDetector::from_config(config.detector.clone()));
     let vault_store = Arc::new(VaultStore::new(config.surrogate_style));
     let exfil_policy = ExfilPolicy::new(config.exfil_guard);
     let stats = Arc::new(ProxyStats::default());

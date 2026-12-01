@@ -71,7 +71,7 @@ async fn handle_messages_inner(
         Err(_) => return json_error_response(StatusCode::BAD_REQUEST, "invalid JSON request body"),
     };
 
-    if let Err(err) = mask_anthropic_request(&state, &session_id, &mut payload) {
+    if let Err(err) = mask_anthropic_request(&state, &session_id, &mut payload).await {
         return json_error_response(StatusCode::INTERNAL_SERVER_ERROR, &err.to_string());
     }
 
@@ -175,19 +175,19 @@ async fn handle_messages_inner(
         .unwrap_or_else(|_| json_error_response(StatusCode::INTERNAL_SERVER_ERROR, "build error"))
 }
 
-fn mask_anthropic_request(
+async fn mask_anthropic_request(
     state: &ProxyState,
     session_id: &str,
     payload: &mut Value,
 ) -> Result<(), CoreError> {
     if let Some(system) = payload.get_mut("system") {
-        mask_system_field(state, session_id, system)?;
+        mask_system_field(state, session_id, system).await?;
     }
 
     if let Some(messages) = payload.get_mut("messages").and_then(Value::as_array_mut) {
         for msg in messages {
             if let Some(content) = msg.get_mut("content") {
-                mask_message_content(state, session_id, content)?;
+                mask_message_content(state, session_id, content).await?;
             }
         }
     }
@@ -195,19 +195,19 @@ fn mask_anthropic_request(
     Ok(())
 }
 
-fn mask_system_field(
+async fn mask_system_field(
     state: &ProxyState,
     session_id: &str,
     system: &mut Value,
 ) -> Result<(), CoreError> {
     match system {
         Value::String(s) => {
-            *s = mask_text_in_session(state, session_id, s)?;
+            *s = mask_text_in_session(state, session_id, s).await?;
         }
         Value::Array(blocks) => {
             for block in blocks {
                 if let Some(text) = block.get("text").and_then(Value::as_str) {
-                    let masked = mask_text_in_session(state, session_id, text)?;
+                    let masked = mask_text_in_session(state, session_id, text).await?;
                     block["text"] = Value::String(masked);
                 }
             }
@@ -217,46 +217,49 @@ fn mask_system_field(
     Ok(())
 }
 
-fn mask_message_content(
+async fn mask_message_content(
     state: &ProxyState,
     session_id: &str,
     content: &mut Value,
 ) -> Result<(), CoreError> {
-    match content {
-        Value::String(s) => {
-            *s = mask_text_in_session(state, session_id, s)?;
-        }
-        Value::Array(blocks) => {
-            for block in blocks {
-                let block_type = block.get("type").and_then(Value::as_str).unwrap_or("");
-                match block_type {
-                    "text" => {
-                        if let Some(s) = block.get("text").and_then(Value::as_str) {
-                            let masked = mask_text_in_session(state, session_id, s)?;
-                            block["text"] = Value::String(masked);
+    let mut stack = vec![content];
+    while let Some(node) = stack.pop() {
+        match node {
+            Value::String(s) => {
+                *s = mask_text_in_session(state, session_id, s).await?;
+            }
+            Value::Array(blocks) => {
+                for block in blocks {
+                    let block_type = block.get("type").and_then(Value::as_str).unwrap_or("");
+                    match block_type {
+                        "text" => {
+                            if let Some(s) = block.get("text").and_then(Value::as_str) {
+                                let masked = mask_text_in_session(state, session_id, s).await?;
+                                block["text"] = Value::String(masked);
+                            }
                         }
-                    }
-                    "thinking" => {
-                        if let Some(s) = block.get("thinking").and_then(Value::as_str) {
-                            let masked = mask_text_in_session(state, session_id, s)?;
-                            block["thinking"] = Value::String(masked);
+                        "thinking" => {
+                            if let Some(s) = block.get("thinking").and_then(Value::as_str) {
+                                let masked = mask_text_in_session(state, session_id, s).await?;
+                                block["thinking"] = Value::String(masked);
+                            }
                         }
-                    }
-                    "tool_result" => {
-                        if let Some(inner) = block.get_mut("content") {
-                            mask_message_content(state, session_id, inner)?;
+                        "tool_result" => {
+                            if let Some(inner) = block.get_mut("content") {
+                                stack.push(inner);
+                            }
                         }
-                    }
-                    "tool_use" => {
-                        if let Some(input) = block.get_mut("input") {
-                            mask_json_leaves_in_session(state, session_id, input)?;
+                        "tool_use" => {
+                            if let Some(input) = block.get_mut("input") {
+                                mask_json_leaves_in_session(state, session_id, input).await?;
+                            }
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
+            _ => {}
         }
-        _ => {}
     }
     Ok(())
 }
