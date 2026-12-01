@@ -1,5 +1,8 @@
 #![allow(clippy::print_stdout)]
 
+mod hook;
+mod mcp;
+
 use std::io::{self, Read};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -11,6 +14,9 @@ use gw_proxy::{serve, ProxyConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tracing_subscriber::EnvFilter;
+
+use crate::hook::{run_hook, HookEventArg, HookFormatArg};
+use crate::mcp::run_mcp;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -95,10 +101,26 @@ enum Commands {
         #[arg(long)]
         output: Option<PathBuf>,
     },
-    /// Local CLI hook handler (reserved for Phase 4).
-    Hook,
-    /// Stdio MCP server with bidirectional masking (reserved for Phase 4).
-    Mcp,
+    /// Evaluate PreInvocation / PreToolUse hook payloads from stdin (zero Tokio overhead).
+    Hook {
+        #[arg(long, value_enum, default_value_t = HookEventArg::Auto)]
+        event: HookEventArg,
+        #[arg(long, value_enum, default_value_t = HookFormatArg::Auto)]
+        format: HookFormatArg,
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long = "protect-path")]
+        protect_paths: Vec<String>,
+    },
+    /// Stdio MCP server providing surrogate-masked read, grep, and edit tools.
+    Mcp {
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t = CliSurrogateStyle::Token)]
+        surrogate_style: CliSurrogateStyle,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,11 +155,30 @@ struct BenchReportOut {
     samples: Vec<BenchSampleOut>,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::Hook {
+            event,
+            format,
+            config,
+            protect_paths,
+        } => run_hook(event, format, config.as_deref(), protect_paths),
+        Commands::Mcp {
+            config,
+            root,
+            surrogate_style,
+        } => run_mcp(config.as_deref(), root, surrogate_style.into()),
+        async_cmd => {
+            let rt = tokio::runtime::Runtime::new()?;
+            rt.block_on(run_async_command(async_cmd))
+        }
+    }
+}
+
+async fn run_async_command(command: Commands) -> Result<(), Box<dyn std::error::Error>> {
+    match command {
         Commands::Serve {
             bind,
             anthropic_upstream,
@@ -287,7 +328,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let detector = HybridDetector::from_config(proxy_cfg.detector);
 
-            // Warmup once when hybrid is enabled so connection pool / analyzer are warm
             if hybrid {
                 let _ = detector.detect_async("warmup check 10.0.0.1").await;
             }
@@ -328,12 +368,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{encoded}");
             }
         }
-        Commands::Hook => {
-            println!("presidio-gw hook is scheduled for Phase 4 (agy / codex PreToolUse & PreInvocation).");
-        }
-        Commands::Mcp => {
-            println!("presidio-gw mcp is scheduled for Phase 4 (stdio MCP server with reversible masking).");
-        }
+        Commands::Hook { .. } | Commands::Mcp { .. } => unreachable!(),
     }
 
     Ok(())

@@ -13,11 +13,15 @@ pub enum ExfilVerdict {
 #[derive(Debug, Clone)]
 pub struct ExfilPolicy {
     pub enabled: bool,
+    pub protected_paths: Vec<String>,
 }
 
 impl Default for ExfilPolicy {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            protected_paths: Vec::new(),
+        }
     }
 }
 
@@ -25,7 +29,15 @@ const NETWORK_COMMANDS: &[&str] = &["curl", "wget", "scp", "rsync", "nc", "ncat"
 
 impl ExfilPolicy {
     pub fn new(enabled: bool) -> Self {
-        Self { enabled }
+        Self {
+            enabled,
+            protected_paths: Vec::new(),
+        }
+    }
+
+    pub fn with_protected_paths(mut self, paths: Vec<String>) -> Self {
+        self.protected_paths = paths;
+        self
     }
 
     /// Evaluates `tool_name` and its JSON `arguments` (either before or after rehydration).
@@ -43,6 +55,17 @@ impl ExfilPolicy {
         collect_strings(arguments, &mut strings);
 
         for text in &strings {
+            if let Some(protected) = self.find_configured_protected_path(text) {
+                if is_file_or_shell_tool(tool_name) || contains_network_command(text) {
+                    return ExfilVerdict::Block {
+                        rule: "protected_path".to_owned(),
+                        reason: format!(
+                            "tool `{tool_name}` attempted to access protected path `{protected}`"
+                        ),
+                    };
+                }
+            }
+
             if let Some(path) = find_sensitive_path(text) {
                 if is_file_or_shell_tool(tool_name) || contains_network_command(text) {
                     return ExfilVerdict::Block {
@@ -65,6 +88,21 @@ impl ExfilPolicy {
         }
 
         ExfilVerdict::Allow
+    }
+
+    fn find_configured_protected_path(&self, text: &str) -> Option<&str> {
+        let normalized = text.replace('\\', "/");
+        for pat in &self.protected_paths {
+            let trimmed = pat.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let norm_pat = trimmed.replace('\\', "/");
+            if normalized.contains(&norm_pat) {
+                return Some(pat.as_str());
+            }
+        }
+        None
     }
 }
 
@@ -91,11 +129,13 @@ fn is_file_or_shell_tool(tool_name: &str) -> bool {
         lower.as_str(),
         "read"
             | "read_file"
+            | "view_file"
             | "edit"
             | "edit_file"
             | "write"
             | "write_file"
             | "grep"
+            | "grep_search"
             | "glob"
             | "bash"
             | "run_command"

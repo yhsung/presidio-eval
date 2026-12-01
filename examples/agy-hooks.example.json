@@ -1,0 +1,21 @@
+{
+  "PreInvocation": [
+    {
+      "type": "command",
+      "command": "presidio-gw hook --event pre-invocation --config ./config.example.toml",
+      "timeout": 5
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "read_file|view_file|grep_search|run_command|Read|Edit|Grep|Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "presidio-gw hook --event pre-tool-use --protect-path secrets/ --protect-path fixtures/real/",
+          "timeout": 5
+        }
+      ]
+    }
+  ]
+}

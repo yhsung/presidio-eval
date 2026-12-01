@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "presidio-safe-fs": {
+      "command": "presidio-gw",
+      "args": [
+        "mcp",
+        "--config",
+        "./config.example.toml",
+        "--root",
+        "."
+      ]
+    }
+  }
+}

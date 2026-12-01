@@ -7,15 +7,16 @@ pub mod sse;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
-use gw_core::{ExfilPolicy, SurrogateStyle, VaultStore};
+use gw_core::{unmask_json_value, ExfilPolicy, SurrogateStyle, VaultStore};
 use gw_presidio::{AsyncDetector, DetectorConfig, HybridDetector};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::proxy_http::ProxyState;
-use crate::session::ProxyStats;
+use crate::proxy_http::{check_and_rehydrate_tool_value, mask_json_leaves_in_session, ProxyState};
+use crate::session::{extract_session_id, ProxyStats};
 
 /// Configuration for the local reverse proxy gateway.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -72,6 +73,8 @@ pub fn build_router(state: ProxyState) -> Router {
         .route("/health", get(health_handler))
         .route("/admin/stats", get(stats_handler))
         .route("/admin/sessions/{id}/clear", post(clear_session_handler))
+        .route("/v1/vault/mask", post(vault_mask_handler))
+        .route("/v1/vault/unmask", post(vault_unmask_handler))
         .route("/anthropic/v1/messages", post(anthropic::handle_messages))
         .route(
             "/anthropic/v1/messages/count_tokens",
@@ -114,4 +117,83 @@ async fn clear_session_handler(
 ) -> Json<Value> {
     let cleared = state.vault_store.clear_session(&id);
     Json(json!({ "session_id": id, "cleared": cleared }))
+}
+
+#[derive(Deserialize)]
+struct VaultMaskRequest {
+    session_id: Option<String>,
+    content: Value,
+}
+
+#[derive(Deserialize)]
+struct VaultUnmaskRequest {
+    session_id: Option<String>,
+    tool_name: Option<String>,
+    input: Value,
+}
+
+async fn vault_mask_handler(
+    State(state): State<ProxyState>,
+    headers: HeaderMap,
+    Json(mut req): Json<VaultMaskRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    state.stats.record_request();
+    let session_id = req
+        .session_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| extract_session_id(&headers));
+    mask_json_leaves_in_session(&state, &session_id, &mut req.content)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": err.to_string() })),
+            )
+        })?;
+    Ok(Json(json!({
+        "session_id": session_id,
+        "content": req.content,
+    })))
+}
+
+async fn vault_unmask_handler(
+    State(state): State<ProxyState>,
+    headers: HeaderMap,
+    Json(mut req): Json<VaultUnmaskRequest>,
+) -> Json<Value> {
+    state.stats.record_request();
+    let session_id = req
+        .session_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| extract_session_id(&headers));
+
+    let blocked = if let Some(tool_name) = req.tool_name.as_deref() {
+        check_and_rehydrate_tool_value(&state, &session_id, tool_name, &mut req.input)
+    } else {
+        let vault_arc = state.vault_store.get_or_create_session(&session_id);
+        let vault = vault_arc.read().expect("vault read lock poisoned");
+        unmask_json_value(&mut req.input, &vault);
+        state.stats.record_rehydrated_tool_call();
+        false
+    };
+
+    if blocked {
+        let rule = req.input["rule"].as_str().unwrap_or("exfil_guard");
+        let reason = req.input["reason"]
+            .as_str()
+            .unwrap_or("blocked by presidio-gw exfiltration guard");
+        Json(json!({
+            "session_id": session_id,
+            "blocked": true,
+            "rule": rule,
+            "reason": reason,
+            "input": req.input,
+        }))
+    } else {
+        Json(json!({
+            "session_id": session_id,
+            "blocked": false,
+            "input": req.input,
+        }))
+    }
 }

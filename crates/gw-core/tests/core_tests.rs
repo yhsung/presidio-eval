@@ -271,4 +271,15 @@ fn exfil_policy_blocks_sensitive_paths_and_network_leaks() {
     drop(s);
     assert!(store.clear_session("alpha"));
     assert_eq!(store.session_count(), 0);
+
+    let custom_policy =
+        ExfilPolicy::default().with_protected_paths(vec!["modem-secrets/".to_owned()]);
+    assert!(matches!(
+        custom_policy.check_tool_call(
+            "view_file",
+            &json!({"AbsolutePath": "/workspace/modem-secrets/imsi.log"}),
+            &vault
+        ),
+        ExfilVerdict::Block { rule, .. } if rule == "protected_path"
+    ));
 }
