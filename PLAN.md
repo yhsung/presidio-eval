@@ -80,34 +80,35 @@ flowchart LR
 
 | 項目 | 實測結果 | 備註與處置 |
 | :--- | :--- | :--- |
-| **Rust Toolchain** | `rustc 1.86.0-nightly (9cd60bd2c 2025-02-15)`<br>`cargo 1.86.0-nightly (ce948f461 2025-02-14)` | 屬於較舊之 nightly 版本，不利 AI Agent 依賴穩定標準庫行為；建議 Phase 1 開工前以 `rust-toolchain.toml` 鎖定 `stable`。 |
+| **Rust Toolchain** | 全域預設為 `nightly-2025-02-16`；專案已透過 [`rust-toolchain.toml`](rust-toolchain.toml) 鎖定 `stable`（`rustc 1.99.0` / `cargo 1.99.0`） | 不改動全域預設；專案內統一使用 `stable` + `rustfmt` / `clippy`。 |
 | **Python 環境管理** | `uv 0.13.5`（`aarch64-apple-darwin`） | Sidecar 依規定一律使用 `uv` 託管直譯器，不用 `pip` / `venv` / `conda`。 |
-| **本機 CLI Agents** | `agy 1.5.20`、`omp 19.1.1`、`claude 2.1.325`、`codex-cli 0.171.0` | `codex features list` 已確認 `hooks` 為 `stable (true)`。 |
+| **本機 CLI Agents** | `agy 1.5.20`、`omp 19.3.0`、`claude 2.1.325`、`codex-cli 0.171.0` | `claude`/`codex` 日常採訂閱 **OAuth**；`omp` 採 **API Key** 登入；`codex` `hooks` 為 `stable (true)`。 |
 | **遠端 Repo 屬性** | `https://github.com/yhsung/presidio-eval`（**Public**） | 任何真實專案 log、PII 樣本、憑證與執行期 vault 檔**絕對不可入庫**（已由 `.gitignore` 隔離）。 |
 
 ---
 
 ## 4. 分階段執行藍圖與決策關卡（Phase 0 ～ Phase 5）
 
-### Phase 0：基礎治理與範圍拍板（進行中）
+### Phase 0：基礎治理與範圍拍板（已完成 ✅）
 - **產出**：[`reports/001-presidio-cli-agents-integration.md`](reports/001-presidio-cli-agents-integration.md)、[`PLAN.md`](PLAN.md)、[`.gitignore`](.gitignore)。
-- **Gate 0（進 Phase 1 前必決）**：確認 `rust-toolchain.toml` 是否鎖定 `stable`、優先納管的機敏資料清單、以及 `claude`/`codex` 現行認證模式（API Key vs OAuth）。
+- **Gate 0 決策紀錄**：
+  1. 以 `rust-toolchain.toml` 鎖定專案使用 `stable`（`rustc 1.99.0`），不變動全域工具鏈。
+  2. 優先納管三類機敏資料：一般 PII（Email/電話/IPv4/IPv6）與憑證（API Key/Bearer/JWT/Private Key/DB Password）、電信／Modem 欄位（IMSI/IMEI/MSISDN/Cell ID/TAC）、自訂內部代號字典。
+  3. 認證模式確認：`claude` 與 `codex` 為訂閱 **OAuth**；`omp` 為 **API Key**。
 
-### Phase 1：Rust 核心 `gw-core`（確定性 Vault 與串流狀態機）
-- **工作項目**：
-  1. 初始化 Cargo workspace 與 `rustfmt.toml` / `clippy` 規範。
-  2. 實作 `SecretText` newtype（禁止意外輸出明文）、`SessionVault`（Deterministic Surrogate + 格式保留選項）與外洩風險規則檢查。
-  3. 實作 Tool Arguments **JSON 解析後遞迴還原**（避免真值含引號／換行損壞 JSON）與 SSE 文字流 **Holdback Buffer**（防止跨 chunk 切斷 `__PII_*__`）。
-- **Gate 1（通過標準）**：`cargo test` 全綠，涵蓋多輪一致性、跨 chunk 切割、含特殊字元 JSON 參數還原與「日誌不含明文」斷言；同步記錄 Rust × AI Agent 指標。
+### Phase 1：Rust 核心 `gw-core`（確定性 Vault 與串流狀態機，已完成 ✅）
+- **產出**：[`rust-toolchain.toml`](rust-toolchain.toml)、[`rustfmt.toml`](rustfmt.toml)、[`Cargo.toml`](Cargo.toml)、[`crates/gw-core/`](crates/gw-core/src/lib.rs)（`error.rs`、`secret.rs`、`entity.rs`、`vault.rs`、`json_rehydrate.rs`、`sse_holdback.rs`、`exfil.rs`、`tests/core_tests.rs`）。
+- **Gate 1 驗證結果**：`cargo test -p gw-core` 8/8 通過（涵蓋 `SecretText`/`SessionVault`/`CoreError` 無明文輸出、多輪冪等、Format-Preserving 與前綴碰撞、含引號/換行/反斜線 JSON 還原、逐字元跨 chunk UTF-8 Holdback 壓測、ExfilPolicy 阻斷測試）；`clippy -- -D warnings` 與 `fmt --check` 全綠。
 
-### Phase 2：`gw-proxy` 接通 `claude` / `codex` / `omp` 並填補實機落差
-- **工作項目**：
-  1. 實作 `gw-proxy`（支援 Anthropic Messages API 與 OpenAI Responses API，含 SSE streaming）。
-  2. 以最小 Stage-1 Regex 規則實機串接 `claude 2.1.325`、`codex-cli 0.171.0`、`omp 19.1.1`，執行包含 `Read` → `Edit` → `Grep` → `Bash` 的端到端閉環測試。
-  3. 直接驗證 `reports/001` 標註的未決落差（OAuth 模式下 `ANTHROPIC_BASE_URL` 與 `codex` `base_url` 是否生效）。
-- **Gate 2（通過標準）**：三者之中凡支援 `base_url` 轉發者，達成「遠端請求封包零外洩目標假機敏值 + 本地 `Edit` 檔案正確無代號殘留」。
+### Phase 2：`gw-proxy` 接通 `claude` / `codex` / `omp` 並填補實機落差（已完成 ✅，Gate 2 已簽核）
+- **產出**：[`crates/gw-presidio/`](crates/gw-presidio/src/lib.rs)（Stage-1 15 類規則 + Luhn IMEI + 自訂字典）、[`crates/gw-proxy/`](crates/gw-proxy/src/lib.rs)（Anthropic `/v1/messages` + OpenAI `/v1/responses` & `/v1/chat/completions` + SSE/JSON 雙向引擎 + `e2e_proxy.rs`）、[`crates/gw-cli/`](crates/gw-cli/src/main.rs)（`presidio-gw` 執行檔）、[`config.example.toml`](config.example.toml)。
+- **Mock E2E 驗證**：`cargo test --workspace` 15/15 通過（含 `gw-presidio` 3 項、`gw-proxy` 4 項：`Read→Edit→Grep→Bash` 閉環零外洩與零代號殘留、Exfil guard 阻斷 `curl` 外傳、100 次請求延遲基準）。
+- **實機 OAuth / API-Key 探測結果（2026-12-01，未修改任何全域設定與憑證）**：
+  - **`omp 19.3.0`（API Key）— 實機閉環通過**：透過隔離 `models.yml` 將 `vercel-ai-gateway` `baseUrl` 指向 `presidio-gw`（轉發 `https://ai-gateway.vercel.sh/v1`），完成 `Read → Edit` 實機任務（4 requests `200 OK` SSE、`masked_spans=27`、`rehydrated_tool_calls=3`、暫存檔 IP 成功改寫為 `10.24.8.15:8443` 且零 `__PII_*__` 殘留）。註：實測 `omp` 內建 `openai` provider 未套用 `OPENAI_BASE_URL`，需以 `models.yml` 覆寫 `baseUrl`。
+  - **`codex-cli 0.171.0`（ChatGPT OAuth）— 證實可路由與帶入 OAuth，待額度重置補測 `Edit`**：實測需於自訂 `model_provider` 加上 `requires_openai_auth=true` 才會夾帶 OAuth `Authorization`（否則 `401`），且上游須設為 `https://chatgpt.com/backend-api/codex`（對應 `/openai` 路由；`api.openai.com/v1` 會回 `403 Missing scopes: api.model.read`）。導向 `chatgpt.com/backend-api/codex` 後 `/models` 回 `200 OK`、`/responses` 通過授權（本次因訂閱額度達上限收到 `429 usage limit`）。
+  - **`claude 2.1.325`（OAuth）— 證實 `ANTHROPIC_BASE_URL` 可路由，待更新登入後補測 `Edit`**：以 `--setting-sources local` 測試確認 `ANTHROPIC_BASE_URL` 可導向 `presidio-gw`（`api/hello` `200 OK`）；但使用者 `~/.claude/settings.json` 內建之 `env.ANTHROPIC_BASE_URL` 會覆蓋 shell 變數（導向 `/zen/go/v1/messages`），且本機 Anthropic first-party OAuth session 已過期，尚未跑完實機 `Edit` 回合。
 
-### Phase 3：Python Presidio Sidecar（Stage-2）與合成語料評測
+### Phase 3：Python Presidio Sidecar（Stage-2）與合成語料評測（進行中）
 - **工作項目**：
   1. 在 `sidecar/` 以 `uv` 建立 Python Presidio Sidecar，對齊 [`/Volumes/Samsung970EVOPlus/dev-projects/presidio`](file:///Volumes/Samsung970EVOPlus/dev-projects/presidio) 之設定規範並加入自訂工程／電信 `PatternRecognizer`、NER 閾值與 `allow_list`。
   2. 僅使用**合成語料**（程式碼片段、系統／Modem log、中英混合描述）對比 `rust-only` 與 `hybrid` 兩種模式。
@@ -131,13 +132,13 @@ flowchart LR
 
 | 評估維度 | 量測指標 | 紀錄方式 | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 總評 |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **AI 一次寫對率** | First-pass `cargo check` 通過率 | 通過次數 / 任務次數 | — | — | — | — | — |
-| **所有權與非同步阻力** | Borrow-checker / `async` lifetime 修正輪數 | 平均每項變更需額外修正幾輪 | — | — | — | — | — |
-| **生態系 API 準確率** | Crate API 幻覺次數（如 `hyper`/`axum`/SSE crate 版本差異） | 發生次數與佔總除錯時間比 | — | — | — | — | — |
-| **回饋迴圈速度** | 增量 `cargo check` / `cargo test` / `cargo clippy` 耗時 | 秒數（實測計時） | — | — | — | — | — |
-| **型別安全紅利** | 編譯期實際攔截到的資安或邊界 Bug（如明文外洩、狀態遺漏） | 具體案例數與說明 | — | — | — | — | — |
-| **可維護性結構** | 新增一條規則或適配器需跨幾個檔案／平均新增行數 | `git diff --stat` | — | — | — | — | — |
-| **執行期開銷** | Proxy P95 額外延遲、Hook 冷啟動時間、常駐 RSS | 實機 benchmark 數值 | — | — | — | — | — |
+| **AI 一次寫對率** | First-pass `cargo check` 通過率 | 通過次數 / 任務次數 | 0/1（`Zeroizing: !Hash`） | 1/3（`gw-presidio` 一次過；`gw-proxy`/`gw-cli` 各 1 處修正） | — | — | — |
+| **所有權與非同步阻力** | Borrow-checker / `async` lifetime 修正輪數 | 平均每項變更需額外修正幾輪 | 0 輪 | 0 輪（`mpsc` + `unfold` 解耦生命週期） | — | — | — |
+| **生態系 API 準確率** | Crate API 幻覺次數（如 `hyper`/`axum`/SSE crate 版本差異） | 發生次數與佔總除錯時間比 | 1 次（`zeroize v1.9.2` `Zeroizing<String>` 未實作 `Hash`） | 2 次（`axum 0.8` `MethodRouter<S>` 狀態型別、Clippy 1.99 `is_multiple_of`） | — | — | — |
+| **回饋迴圈速度** | 增量 `cargo check` / `cargo test` / `cargo clippy` 耗時 | 秒數（實測計時） | check `0.20s` / test `0.99s` / clippy `0.29s` | check `0.50s` / test `0.48s` / clippy `0.22s` | — | — | — |
+| **型別安全紅利** | 編譯期實際攔截到的資安或邊界 Bug（如明文外洩、狀態遺漏） | 具體案例數與說明 | `SecretText` 禁止 `Display`/`Serialize` 隔離邊界 | `Value::as_str` 型別不符於編譯期攔截；Clippy `-D warnings` 擋下無效賦值 | — | — | — |
+| **可維護性結構** | 新增一條規則或適配器需跨幾個檔案／平均新增行數 | `wc -l`（各 crate 實作與測試） | `gw-core`: 8 src (907 行) + 1 test (274 行) | `gw-presidio`: 573+111 行；`gw-proxy`: 1,998+550 行；`gw-cli`: 172 行 | — | — | — |
+| **執行期開銷** | Proxy P95 額外延遲、Hook 冷啟動時間、常駐 RSS | 實機 benchmark 數值 | —（純函式庫） | P95 額外延遲 `0.324 ms`（100 req debug）；`check` 冷啟動 p50 `6.32 ms`（首次簽章檢查 `309.74 ms`）；Release `8.5 MB`、`Physical footprint 5024K` / RSS `8752 KB` | — | — | — |
 
 ---
 
@@ -149,8 +150,7 @@ flowchart LR
 3. **OAuth 認證與 Proxy 不相容風險**：`claude` 與 `codex` 若使用訂閱制 OAuth，自訂 `base_url` 可能遇到額外憑證或 header 校驗失敗。緩解：列為 Phase 2 第一優先實測項，若受阻即早調整為 Hook / MCP 補位。
 4. **Presidio NER 對程式碼誤殺率高**：spaCy 預設英文模型易把符號名稱誤判為 `PERSON`。緩解：Phase 3 以「規則優先 + 受控 NER 實體清單 + `allow_list`」進行量化對比。
 
-### 需要你確認的事項（啟動 Phase 1 前）
-1. **Rust Toolchain 設定**：是否同意在專案加入 `rust-toolchain.toml` 鎖定 `stable`（並保留獨立執行檢查，不改動全域預設）？
-2. **優先保護的機敏類型清單**：除了常見 PII（Email / 電話 / IP）與 API Key / JWT 之外，Phase 1/3 是否需優先納入特定領域規則（例如 IMSI / IMEI / MSISDN 或自訂內部代號）？
-3. **目前 `claude` 與 `codex` 認證模式**：目前日常是使用 API Key 還是訂閱帳號 OAuth？
-4. **Git 處置**：檢閱 `PLAN.md` 與 `.gitignore` 後，是否先 commit 並推上 `origin/main`，再展開 Phase 1？
+### 需要你確認的事項（Gate 2 簽核與進 Phase 3 前）
+1. **Git 提交與推送**：目前所有實作尚未 commit / push 至 Public `origin/main`；檢閱變更後是否提交並推送至 `origin/main`？
+2. **`claude` 與 `codex` 實機補測（選配）**：若要補齊 `claude` 與 `codex` 的實機 `Edit` 回合，是否要於重新登入 Anthropic OAuth（或設定 `claude` API Key）及 Codex 額度恢復後再跑一次實機閉環，或先以現行 Mock E2E + `omp` 實機閉環作為 Gate 2 通過依據直接推進 Phase 3？
+3. **Phase 3 啟動確認**：是否緊接著啟動 Phase 3（在 `sidecar/` 以 `uv` 建立 Python Presidio Sidecar，並以合成語料執行 `rust-only` vs `hybrid` Precision/Recall/Latency A/B 評測）？

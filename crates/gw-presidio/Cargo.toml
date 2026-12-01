@@ -1,0 +1,14 @@
+[package]
+name = "gw-presidio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aho-corasick.workspace = true
+gw-core = { path = "../gw-core" }
+regex.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+# Example configuration for `presidio-gw` (synthetic placeholders only — do NOT put real secrets here)
+
+bind_addr = "127.0.0.1:8787"
+anthropic_upstream = "https://api.anthropic.com"
+openai_upstream = "https://api.openai.com/v1"
+surrogate_style = "token" # or "format-preserving"
+exfil_guard = true
+
+[detector]
+min_score = 0.7
+allow_list = ["127.0.0.1", "0.0.0.0", "::1", "localhost"]
+custom_terms = ["ProjectAurora", "ModemAtlas"]
+
+[detector.sidecar]
+enabled = false
+endpoint = "http://127.0.0.1:8788"
+timeout_ms = 1500
